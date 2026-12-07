@@ -1413,6 +1413,7 @@ async function loadAllSets() {
 
     // Populate era/prefix quick filter
     const prefixes = new Map([
+      ['me', 'Mega Evolution'],
       ['sv', 'Scarlet & Violet'],
       ['swsh', 'Sword & Shield'],
       ['sm', 'Sun & Moon'],
