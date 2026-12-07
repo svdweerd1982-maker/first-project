@@ -4,5 +4,18 @@
   "createdAt": "2026-12-07T14:37:47.361Z",
   "filename": "c519ea76-4b47-43f4-8cde-6e58f78e4c01.json",
   "geminiStarted": false,
-  "messages": []
+  "messages": [
+    {
+      "id": "6eda0b2f-c094-4e34-822a-23a32ac15b9f",
+      "role": "user",
+      "content": "Ik wil graag een manier hebben waarop ik Pokemon foto’s kan uploaden en kan laten beoordelen wat de standaard waarde en psa waarde is. Verder wil ik weten bij welke serie die hoort zodat ik eventueel kan verder sparen. Help mij hierin",
+      "status": "pending",
+      "model": "gemini-3.8-flash-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-07T14:38:39.223Z",
+      "sender": "ios",
+      "is_cancelled": false
+    }
+  ]
 }
