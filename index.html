@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PokéValuator — Pokémon Kaart Scanner, PSA Waarde &amp; Set Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Tesseract.js voor lokale foto-OCR zonder API-key -->
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#scanner" class="brand" data-tab-jump="scanner">
+        <span class="brand-ball" aria-hidden="true"></span>
+        <span class="brand-text">
+          <strong>PokéValuator</strong>
+          <small>Waarde, PSA &amp; Set Gids</small>
+        </span>
+      </a>
+
+      <nav class="nav-tabs" aria-label="Hoofdnavigatie">
+        <button class="nav-tab active" data-tab="scanner">
+          <span class="nav-icon">📷</span>
+          <span>Scanner</span>
+        </button>
+        <button class="nav-tab" data-tab="collection">
+          <span class="nav-icon">🗂️</span>
+          <span>Verzameling</span>
+          <span class="badge-pill" id="nav-collection-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="sets">
+          <span class="nav-icon">✨</span>
+          <span>Series &amp; Sets</span>
+        </button>
+        <button class="nav-tab" data-tab="settings" title="AI Instellingen">
+          <span class="nav-icon">⚙️</span>
+          <span class="hide-sm">AI &amp; Opties</span>
+          <span class="ai-dot" id="ai-status-dot" title="Standaard OCR actief"></span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- ==================== TAB 1: SCANNER & BEOORDELING ==================== -->
+    <section id="tab-scanner" class="tab-panel active">
+      <div class="hero-compact">
+        <div>
+          <h1>Upload je Pokémon-kaart &amp; ontdek direct de waarde</h1>
+          <p class="subtitle">
+            Maak een foto of upload een afbeelding. Zie direct de <strong>standaard marktwaarde (Cardmarket EUR &amp; TCGplayer)</strong>,
+            een <strong>PSA 8 / 9 / 10 waardeschatting</strong> en precies <strong>bij welke serie &amp; set</strong> de kaart hoort om verder te sparen.
+          </p>
+        </div>
+        <div class="mode-indicator" id="recognition-mode-pill">
+          <span class="dot"></span>
+          <span id="recognition-mode-text">Snelle OCR-scan actief (gratis, geen sleutel nodig)</span>
+        </div>
+      </div>
+
+      <div class="scanner-grid">
+        <!-- Linker kolom: Foto upload & voorbeeld -->
+        <div class="card-panel upload-panel">
+          <div class="panel-header">
+            <h2>1. Kaartfoto uploaden</h2>
+            <div class="upload-header-actions">
+              <button class="btn-ghost btn-xs hidden" id="btn-toggle-grid" title="Centering raster aan/uit">
+                ⊞ Centering-raster
+              </button>
+              <button class="btn-ghost btn-xs hidden" id="btn-clear-photo">
+                ✕ Wis foto
+              </button>
+            </div>
+          </div>
+
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload of sleep een foto van een Pokémon-kaart">
+            <input type="file" id="file-input" accept="image/*" hidden />
+            <input type="file" id="camera-input" accept="image/*" capture="environment" hidden />
+
+            <div class="dropzone-empty" id="dropzone-empty">
+              <div class="dropzone-icon">🃏</div>
+              <p class="dropzone-title">Sleep een kaartfoto hierheen</p>
+              <p class="dropzone-sub">of kies een bestand / maak direct een foto met je telefoon</p>
+              <div class="dropzone-buttons">
+                <button type="button" class="btn-primary" id="btn-choose-file">📁 Kies foto</button>
+                <button type="button" class="btn-secondary" id="btn-take-photo">📸 Maak foto</button>
+              </div>
+              <p class="dropzone-tip">Tip: fotografeer de kaart recht van boven op een rustige ondergrond met goed licht.</p>
+            </div>
+
+            <div class="photo-preview-wrap hidden" id="photo-preview-wrap">
+              <div class="photo-stage">
+                <img id="uploaded-photo" alt="Geüploade Pokémon-kaart" />
+                <div class="centering-overlay hidden" id="centering-overlay" aria-hidden="true">
+                  <div class="centering-box outer"></div>
+                  <div class="centering-box inner"></div>
+                  <div class="centering-cross-h"></div>
+                  <div class="centering-cross-v"></div>
+                  <span class="centering-hint">PSA 10 richtlijn: voorzijde max. 55/45 centering</span>
+                </div>
+              </div>
+              <div class="photo-actions">
+                <button type="button" class="btn-primary btn-sm" id="btn-rescan">🔍 Opnieuw scannen</button>
+                <button type="button" class="btn-secondary btn-sm" id="btn-change-photo">Andere foto</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Scan voortgang / status -->
+          <div id="scan-status" class="scan-status hidden">
+            <div class="spinner"></div>
+            <div class="scan-status-body">
+              <strong id="scan-status-title">Kaart analyseren...</strong>
+              <span id="scan-status-detail">Tekst en kaartnummer worden uitgelezen</span>
+            </div>
+          </div>
+
+          <!-- AI Vision conditie-feedback (verschijnt als Gemini Vision actief is) -->
+          <div id="ai-vision-report" class="ai-report hidden"></div>
+
+          <!-- Handmatig zoeken / verfijnen -->
+          <div class="manual-search-box">
+            <label for="card-search-input" class="field-label">
+              Kaart zoeken of scanresultaat verfijnen
+              <span class="label-hint">(bijv. <code>Charizard 4</code>, <code>Pikachu 173</code> of <code>Umbreon VMAX</code>)</span>
+            </label>
+            <form id="card-search-form" class="search-row">
+              <input
+                type="text"
+                id="card-search-input"
+                placeholder="Typ Pokémon-naam en/of kaartnummer..."
+                autocomplete="off"
+              />
+              <button type="submit" class="btn-primary">Zoeken</button>
+            </form>
+
+            <div class="demo-chips">
+              <span class="demo-label">Snel testen:</span>
+              <button type="button" class="chip" data-demo-id="base1-4">Charizard (Base Set)</button>
+              <button type="button" class="chip" data-demo-id="sv03.5-173">Pikachu (151)</button>
+              <button type="button" class="chip" data-demo-id="swsh7-215">Umbreon VMAX</button>
+              <button type="button" class="chip" data-demo-id="sv03.5-199">Charizard ex (151)</button>
+            </div>
+          </div>
+
+          <!-- Zoekresultaten / kandidaat-matches -->
+          <div id="matches-section" class="matches-section hidden">
+            <div class="matches-header">
+              <h3 id="matches-title">Gevonden kaarten — kies jouw exacte kaart</h3>
+              <span class="matches-count" id="matches-count"></span>
+            </div>
+            <div id="matches-grid" class="matches-grid"></div>
+          </div>
+        </div>
+
+        <!-- Rechter kolom: Beoordeling, Waarde, PSA & Serie -->
+        <div class="card-panel result-panel" id="result-panel">
+          <!-- Lege staat -->
+          <div id="result-empty" class="result-empty">
+            <div class="empty-illustration">💎</div>
+            <h2>Klaar om te beoordelen</h2>
+            <p>
+              Upload links een foto van je Pokémon-kaart (of klik op één van de testkaarten) om direct het volgende te zien:
+            </p>
+            <ul class="feature-checklist">
+              <li><span>💶</span> <strong>Standaard waarde (Raw)</strong> — actuele Cardmarket (EUR) &amp; TCGplayer prijzen per variant</li>
+              <li><span>🏆</span> <strong>PSA Waarde &amp; Advies</strong> — inschatting voor PSA 8, PSA 9 en PSA 10 + of opsturen loont</li>
+              <li><span>📦</span> <strong>Serie &amp; Set herkenning</strong> — exact tijdperk, setlogo, kaartnummer en complete spaarlijst</li>
+              <li><span>📊</span> <strong>Conditie- &amp; Pre-Grading Check</strong> — schat zelf de haalbare PSA-score in</li>
+            </ul>
+          </div>
+
+          <!-- Laadstaat kaartdetails -->
+          <div id="result-loading" class="result-loading hidden">
+            <div class="spinner spinner-lg"></div>
+            <p>Actuele marktprijzen en setgegevens ophalen...</p>
+          </div>
+
+          <!-- Kaartresultaat -->
+          <div id="result-content" class="result-content hidden">
+            <!-- Kaart header -->
+            <div class="card-hero">
+              <div class="card-artwork-col">
+                <div class="card-3d-frame" id="card-3d-frame">
+                  <img id="res-card-img" alt="Geselecteerde Pokémon-kaart" />
+                </div>
+                <button type="button" class="btn-primary btn-block" id="btn-save-collection">
+                  ⭐ Opslaan in mijn verzameling
+                </button>
+              </div>
+
+              <div class="card-meta-col">
+                <div class="card-badges" id="res-badges"></div>
+                <h2 id="res-card-name">—</h2>
+                <p class="card-subline" id="res-card-subline">—</p>
+
+                <!-- Variant selector -->
+                <div class="selector-group" id="variant-selector-wrap">
+                  <label class="field-label" for="variant-select">Kaartvariant (Holo / Reverse / 1st Ed)</label>
+                  <select id="variant-select" class="select-input"></select>
+                </div>
+
+                <!-- Conditie selector -->
+                <div class="selector-group">
+                  <label class="field-label" for="condition-select">Staat van jouw kaart</label>
+                  <select id="condition-select" class="select-input">
+                    <option value="1.05" data-label="Mint (M)">Mint (M) — puntgaaf, net uit booster</option>
+                    <option value="1.0" data-label="Near Mint (NM)" selected>Near Mint (NM) — zo goed als nieuw</option>
+                    <option value="0.78" data-label="Excellent (EX)">Excellent (EX) — lichte witte randjes</option>
+                    <option value="0.58" data-label="Good / Lightly Played">Good / Lightly Played — zichtbare slijtage</option>
+                    <option value="0.38" data-label="Played (PL)">Played (PL) — duidelijke krassen/hoekjes</option>
+                    <option value="0.22" data-label="Poor / Damaged">Poor / Damaged — vouwen of schade</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- WAARDE BLOK: Standaard (Raw) -->
+            <div class="valuation-section">
+              <div class="section-title-row">
+                <h3>💶 Standaard Waarde (Ungraded / Raw)</h3>
+                <span class="updated-tag" id="res-price-updated">Live via Cardmarket &amp; TCGplayer</span>
+              </div>
+
+              <div class="price-cards-grid">
+                <div class="price-box highlight-eur">
+                  <span class="price-label">Geschatte waarde (jouw staat)</span>
+                  <strong class="price-value" id="res-raw-adjusted">—</strong>
+                  <span class="price-sub" id="res-raw-adjusted-sub">O.b.v. Cardmarket trendprijs</span>
+                </div>
+                <div class="price-box">
+                  <span class="price-label">Cardmarket Trend (EUR)</span>
+                  <strong class="price-value" id="res-cm-trend">—</strong>
+                  <span class="price-sub" id="res-cm-range">Laag: — · 30d gem.: —</span>
+                </div>
+                <div class="price-box">
+                  <span class="price-label">TCGplayer Markt (USD)</span>
+                  <strong class="price-value" id="res-tcg-market">—</strong>
+                  <span class="price-sub" id="res-tcg-range">Laag: — · Midden: —</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- WAARDE BLOK: PSA Waardes + Grading Advies -->
+            <div class="valuation-section psa-section">
+              <div class="section-title-row">
+                <h3>🏆 PSA Waarde-inschatting</h3>
+                <span class="info-pill" title="Berekend op basis van actuele raw-waarde, tijdperk (vintage vs modern) en zeldzaamheid. Gebruik de links hieronder voor exacte recent verkochte PSA-veilingen.">
+                  Indicatie per tijdperk
+                </span>
+              </div>
+
+              <div class="psa-slabs-grid">
+                <div class="psa-slab slab-8">
+                  <div class="slab-header">
+                    <span class="slab-brand">PSA</span>
+                    <span class="slab-grade">8</span>
+                  </div>
+                  <div class="slab-body">
+                    <span class="slab-name">NM-MT</span>
+                    <strong class="slab-price" id="res-psa-8">—</strong>
+                  </div>
+                </div>
+
+                <div class="psa-slab slab-9">
+                  <div class="slab-header">
+                    <span class="slab-brand">PSA</span>
+                    <span class="slab-grade">9</span>
+                  </div>
+                  <div class="slab-body">
+                    <span class="slab-name">MINT</span>
+                    <strong class="slab-price" id="res-psa-9">—</strong>
+                  </div>
+                </div>
+
+                <div class="psa-slab slab-10">
+                  <div class="slab-header">
+                    <span class="slab-brand">PSA</span>
+                    <span class="slab-grade">10</span>
+                  </div>
+                  <div class="slab-body">
+                    <span class="slab-name">GEM MT</span>
+                    <strong class="slab-price" id="res-psa-10">—</strong>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Grading Advies Box -->
+              <div class="grading-advice" id="res-grading-advice"></div>
+
+              <!-- Interactieve PSA Pre-Grading Check -->
+              <details class="pregrade-accordion">
+                <summary>🔎 Zelf PSA-score inschatten (4-punts Pre-Grading Check)</summary>
+                <div class="pregrade-grid">
+                  <div class="pregrade-item">
+                    <label for="pg-centering">Centering (randverdeling): <strong id="pg-centering-val">9</strong></label>
+                    <input type="range" id="pg-centering" min="5" max="10" value="9" />
+                    <small>10 = perfect recht (≤55/45), 8 = zichtbaar scheef</small>
+                  </div>
+                  <div class="pregrade-item">
+                    <label for="pg-corners">Hoeken (achterkant checken!): <strong id="pg-corners-val">9</strong></label>
+                    <input type="range" id="pg-corners" min="5" max="10" value="9" />
+                    <small>10 = scherp zonder wit stipje, 8 = kleine witte puntjes</small>
+                  </div>
+                  <div class="pregrade-item">
+                    <label for="pg-edges">Randen (whitening): <strong id="pg-edges-val">9</strong></label>
+                    <input type="range" id="pg-edges" min="5" max="10" value="9" />
+                    <small>10 = helemaal strak, 7 = lichte slijtage langs rand</small>
+                  </div>
+                  <div class="pregrade-item">
+                    <label for="pg-surface">Oppervlak (holo &amp; krasjes): <strong id="pg-surface-val">9</strong></label>
+                    <input type="range" id="pg-surface" min="5" max="10" value="9" />
+                    <small>10 = geen printlijnen/krasjes/deukjes</small>
+                  </div>
+                </div>
+                <div class="pregrade-result" id="pregrade-result"></div>
+              </details>
+
+              <!-- Directe marktplaats-links -->
+              <div class="external-links" id="res-external-links"></div>
+            </div>
+
+            <!-- SERIE & SET BLOK -->
+            <div class="valuation-section set-info-section">
+              <div class="section-title-row">
+                <h3>📦 Serie &amp; Set — Verder Sparen</h3>
+                <span class="set-progress-badge" id="res-set-progress-badge">0 / 0 verzameld</span>
+              </div>
+
+              <div class="set-banner">
+                <div class="set-logo-wrap">
+                  <img id="res-set-logo" alt="Set logo" />
+                </div>
+                <div class="set-meta">
+                  <div class="set-serie-pill" id="res-serie-name">Serie: —</div>
+                  <h4 id="res-set-name">—</h4>
+                  <p id="res-set-details">—</p>
+                  <div class="progress-bar-wrap">
+                    <div class="progress-bar-fill" id="res-set-progress-fill" style="width: 0%"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="set-actions-row">
+                <button type="button" class="btn-primary" id="btn-open-set-checklist">
+                  ✨ Bekijk hele set &amp; spaar verder
+                </button>
+                <a id="link-buy-boosters" class="btn-secondary" target="_blank" rel="noopener noreferrer">
+                  🛒 Zoek deze set op Cardmarket
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: MIJN VERZAMELING ==================== -->
+    <section id="tab-collection" class="tab-panel">
+      <div class="section-header-bar">
+        <div>
+          <h1>Mijn Pokémon Verzameling</h1>
+          <p class="subtitle">Al je gescande en opgeslagen kaarten, totale marktwaarde en voortgang per serie.</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn-secondary btn-sm" id="btn-export-collection">⬇️ Export JSON</button>
+          <label class="btn-secondary btn-sm file-btn">
+            ⬆️ Import JSON
+            <input type="file" id="import-collection-input" accept="application/json" hidden />
+          </label>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-card">
+          <span class="stat-label">Aantal kaarten</span>
+          <strong class="stat-value" id="stat-total-cards">0</strong>
+        </div>
+        <div class="stat-card highlight-eur">
+          <span class="stat-label">Totale Standaard Waarde</span>
+          <strong class="stat-value" id="stat-total-raw">€ 0,00</strong>
+        </div>
+        <div class="stat-card highlight-gold">
+          <span class="stat-label">Potentiële PSA 10 Waarde</span>
+          <strong class="stat-value" id="stat-total-psa10">€ 0,00</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Actieve Sets</span>
+          <strong class="stat-value" id="stat-total-sets">0</strong>
+        </div>
+      </div>
+
+      <!-- Voortgang per set waar de gebruiker kaarten van heeft -->
+      <div id="collection-sets-progress" class="collection-sets-progress hidden">
+        <h2>Jouw sets om verder te sparen</h2>
+        <div id="collection-sets-grid" class="collection-sets-grid"></div>
+      </div>
+
+      <!-- Lijst met opgeslagen kaarten -->
+      <div class="card-panel">
+        <div class="panel-header">
+          <h2>Opgeslagen kaarten</h2>
+          <input type="search" id="collection-filter" class="compact-input" placeholder="Filter op naam of set..." />
+        </div>
+        <div id="collection-empty" class="empty-inline">
+          Je hebt nog geen kaarten opgeslagen. Scan of zoek een kaart op het tabblad <strong>Scanner</strong> en klik op <em>Opslaan in mijn verzameling</em>.
+        </div>
+        <div id="collection-grid" class="collection-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SERIES & SETS VERKENNER ==================== -->
+    <section id="tab-sets" class="tab-panel">
+      <div class="section-header-bar">
+        <div>
+          <h1>Series &amp; Sets Verkenner</h1>
+          <p class="subtitle">Bekijk elke Pokémon-serie, check welke kaarten je nog mist en bouw stap voor stap je complete set.</p>
+        </div>
+        <button type="button" class="btn-secondary btn-sm hidden" id="btn-back-to-sets">← Alle sets</button>
+      </div>
+
+      <!-- Overzicht van alle sets -->
+      <div id="sets-directory-view">
+        <div class="filter-bar">
+          <input type="search" id="sets-search-input" class="search-input-lg" placeholder="Zoek op setnaam (bijv. 151, Base Set, Evolving Skies, Prismatic)..." />
+          <select id="sets-serie-filter" class="select-input compact-select">
+            <option value="">Alle series / tijdperken</option>
+          </select>
+        </div>
+        <div id="sets-loading" class="result-loading hidden">
+          <div class="spinner"></div>
+          <p>Alle Pokémon-sets laden...</p>
+        </div>
+        <div id="sets-list-grid" class="sets-list-grid"></div>
+      </div>
+
+      <!-- Detailweergave van één set (Checklist) -->
+      <div id="set-detail-view" class="hidden">
+        <div class="card-panel set-detail-header">
+          <div class="set-detail-top">
+            <div class="set-logo-wrap lg">
+              <img id="detail-set-logo" alt="Set logo" />
+            </div>
+            <div class="set-detail-meta">
+              <span class="set-serie-pill" id="detail-set-serie">—</span>
+              <h2 id="detail-set-name">—</h2>
+              <p id="detail-set-info">—</p>
+              <div class="progress-bar-wrap lg">
+                <div class="progress-bar-fill" id="detail-set-progress-fill" style="width: 0%"></div>
+              </div>
+              <small id="detail-set-progress-text">0 van 0 kaarten in je verzameling</small>
+            </div>
+          </div>
+
+          <div class="set-checklist-controls">
+            <input type="search" id="set-cards-search" class="compact-input" placeholder="Zoek kaart in deze set..." />
+            <div class="segmented">
+              <button type="button" class="seg-btn active" data-set-filter="all">Alle</button>
+              <button type="button" class="seg-btn" data-set-filter="missing">Nog te sparen</button>
+              <button type="button" class="seg-btn" data-set-filter="owned">In bezit</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="set-detail-loading" class="result-loading hidden">
+          <div class="spinner"></div>
+          <p>Kaarten van deze set ophalen...</p>
+        </div>
+
+        <div id="set-cards-grid" class="set-cards-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: AI & INSTELLINGEN ==================== -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="section-header-bar">
+        <div>
+          <h1>AI Vision &amp; Instellingen</h1>
+          <p class="subtitle">Standaard werkt de scanner gratis met lokale OCR. Voeg optioneel een gratis Google Gemini API-key toe voor nóg nauwkeurigere foto- én conditieherkenning.</p>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="card-panel">
+          <h2>✨ Google Gemini Vision (Optioneel — sterk aanbevolen voor foto's)</h2>
+          <p class="muted">
+            Met een gratis Gemini API-key herkent de app vrijwel elke kaartfoto direct (ook schuine foto's, Japanse/holografische glans en speciale Full Art / Illustration Rare kaarten) én geeft AI direct een eerste beoordeling van de <strong>centering, hoeken en randen</strong> voor PSA!
+          </p>
+
+          <ol class="steps-list">
+            <li>Ga naar <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio (aistudio.google.com/apikey)</a> en maak gratis een API-key aan.</li>
+            <li>Plak de sleutel hieronder. Hij wordt <strong>alleen lokaal in jouw browser</strong> opgeslagen.</li>
+          </ol>
+
+          <div class="selector-group">
+            <label class="field-label" for="gemini-key-input">Gemini API-key</label>
+            <div class="search-row">
+              <input type="password" id="gemini-key-input" placeholder="AIzaSy..." autocomplete="off" />
+              <button type="button" class="btn-primary" id="btn-save-gemini-key">Opslaan</button>
+            </div>
+            <div class="key-actions">
+              <button type="button" class="btn-ghost btn-xs" id="btn-clear-gemini-key">Verwijder sleutel</button>
+              <span class="muted small" id="gemini-key-status">Geen sleutel ingesteld (lokale OCR wordt gebruikt)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-panel">
+          <h2>ℹ️ Hoe werken de waardes &amp; PSA-schattingen?</h2>
+          <ul class="info-list">
+            <li>
+              <strong>Standaard waarde (Raw):</strong> Wordt live opgehaald uit de openbare <strong>TCGdex database</strong> met dagelijks bijgewerkte prijzen van <strong>Cardmarket (Europa, EUR)</strong> en <strong>TCGplayer (VS, USD)</strong>.
+            </li>
+            <li>
+              <strong>PSA 8 / 9 / 10 schattingen:</strong> Omdat PSA-veilingprijzen per dag schommelen, berekent PokéValuator een realistische indicatie op basis van de live raw-prijs, het <strong>tijdperk</strong> (Vintage WOTC heeft bijv. veel hogere PSA 10 premies dan moderne Scarlet &amp; Violet kaarten) en de <strong>zeldzaamheid</strong>. Bij elke kaart staan 1-klik links naar <strong>PriceCharting</strong> en <strong>eBay Sold</strong> om exacte recente verkopen te checken.
+            </li>
+            <li>
+              <strong>Grading Advies:</strong> Houdt rekening met ~€22 gemiddelde PSA-kosten per kaart (incl. verzending/tussenpersoon in NL/EU) om aan te geven of opsturen financieel loont.
+            </li>
+            <li>
+              <strong>Privacy:</strong> Je verzameling en foto-thumbnails blijven volledig lokaal op jouw eigen apparaat (<code>localStorage</code>).
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>PokéValuator · Live kaart- en prijsdata via <a href="https://tcgdex.dev" target="_blank" rel="noopener noreferrer">TCGdex</a> (Cardmarket &amp; TCGplayer)</span>
+      <span>Pokémon en alle bijbehorende merken zijn eigendom van The Pokémon Company / Nintendo.</span>
+    </div>
+  </footer>
+</body>
+</html>
